@@ -63,7 +63,6 @@
         aiFunctionUrl: 'https://modelos-ia.azurewebsites.net/api/ai'
       };
     </script>
-  <link rel="stylesheet" href="/index.css">
 </head>
   <body class="bg-gray-50 text-gray-900 antialiased overscroll-none">
     <div id="root"></div>
@@ -268,6 +267,25 @@
 
       // --- MAIN APP ---
       const STORAGE_KEY = 'lista-facil-items';
+      const CATEGORY_CACHE_KEY = 'lista-facil-category-cache';
+
+      const normalizeName = (name) => name.trim().toLowerCase();
+
+      const loadCategoryCache = () => {
+        try {
+          return JSON.parse(localStorage.getItem(CATEGORY_CACHE_KEY)) || {};
+        } catch {
+          return {};
+        }
+      };
+
+      const saveCategoryCache = (categoryMap) => {
+        const cache = loadCategoryCache();
+        Object.entries(categoryMap).forEach(([name, category]) => {
+          if (name && category) cache[normalizeName(name)] = category;
+        });
+        localStorage.setItem(CATEGORY_CACHE_KEY, JSON.stringify(cache));
+      };
 
       function App() {
         const [items, setItems] = useState(() => {
@@ -293,6 +311,9 @@
           const nameToProcess = newItemName.trim();
           const tempId = crypto.randomUUID();
 
+          // Categoria já consultada anteriormente fica salva localmente
+          const cachedCategory = loadCategoryCache()[normalizeName(nameToProcess)];
+
           // 1. Adiciona o item imediatamente na interface (Optimistic UI)
           const newItem = {
             id: tempId,
@@ -300,11 +321,16 @@
             quantity: 1,
             price: 0,
             isChecked: false,
-            category: 'Outros' // Categoria inicial padrão
+            category: cachedCategory || 'Outros' // Categoria inicial padrão
           };
 
           setItems(prev => [newItem, ...prev]);
           setNewItemName('');
+
+          if (cachedCategory) {
+            setExpandedCategories(prev => ({ ...prev, [cachedCategory]: true }));
+            return;
+          }
 
           // 2. Chama a IA em "background" para categorizar apenas este item
           try {
@@ -312,6 +338,8 @@
             const detectedCategory = categoryMap[nameToProcess];
 
             if (detectedCategory) {
+              saveCategoryCache({ [nameToProcess]: detectedCategory });
+
               // 3. Atualiza o item com a categoria correta quando a IA responder
               setItems(prevItems => 
                 prevItems.map(item => 
@@ -361,6 +389,8 @@
              setIsAiLoading(false);
              return;
           }
+
+          saveCategoryCache(categoryMap);
 
           setItems(prev => prev.map(item => ({
             ...item,
@@ -574,6 +604,5 @@
       const root = createRoot(document.getElementById('root'));
       root.render(<App />);
     </script>
-  <script type="module" src="/index.tsx"></script>
 </body>
 </html>
